@@ -6,8 +6,8 @@ cd "$ROOT"
 
 PLATFORMS="linux/amd64,linux/arm64"
 REGISTRY="docker.io/wangx"
-SERVER_IMAGE="relink-demo-server:v0.1.0"
-CLIENT_IMAGE="relink-demo-client:v0.1.0"
+SERVER_IMAGE="relink-demo-server:v0.2.0"
+CLIENT_IMAGE="relink-demo-client:v0.2.0"
 
 # 确保 buildx builder 存在
 if ! docker buildx inspect multiarch-builder &>/dev/null; then

@@ -1,11 +1,11 @@
 # relink-demo
 
-演示 **Redis 重启后 Python 应用无法自动恢复连接** 的问题：server 在启动时创建一次 Redis 连接，Redis 重启后连接失效，必须重启 server 才能恢复。
+演示 **Redis 重启后 Python 应用自动恢复连接**：server 使用 `redis.Redis` 的正常用法（`set` / `get`）。redis-py 会在命令失败后断开失效连接并重试，Redis 恢复后无需重启 server。
 
 ## 架构
 
 - **redis**：Redis 7
-- **server**：FastAPI，启动时建立长连接，不自动重建
+- **server**：FastAPI，直接使用 redis-py 客户端
 - **client**：一次性脚本，调用 server REST API 写入并查询数据
 
 ## 本地运行（uv）
@@ -24,7 +24,7 @@ REDIS_HOST=127.0.0.1 uv run server
 SERVER_URL=http://127.0.0.1:8000 uv run client
 ```
 
-## 复现「Redis 重启后连不上」
+## 验证「Redis 重启后自动恢复」
 
 ```bash
 # 1. 确认 client 正常
@@ -33,11 +33,11 @@ SERVER_URL=http://127.0.0.1:8000 uv run client
 # 2. 重启 Redis
 docker restart relink-redis
 
-# 3. 再次运行 client — server 日志会出现：
-#    连不上redis，请尝试重启应用恢复连接
-
-# 4. 重启 server 后 client 恢复正常
+# 3. 再次运行 client — 无需重启 server，读写应恢复成功
+SERVER_URL=http://127.0.0.1:8000 uv run client
 ```
+
+Redis 还没起来时，当次请求会失败。Redis 起来之后再调用，redis-py 会自动重连并成功。
 
 ## 目录结构
 
@@ -52,8 +52,8 @@ k8s/     # Kubernetes 部署清单
 ```bash
 # 单架构本地构建（默认当前平台）
 uv sync
-docker buildx build -f docker/Dockerfile.server -t relink-demo-server:v0.1.0 --load .
-docker buildx build -f docker/Dockerfile.client -t relink-demo-client:v0.1.0 --load .
+docker buildx build -f docker/Dockerfile.server -t relink-demo-server:v0.2.0 --load .
+docker buildx build -f docker/Dockerfile.client -t relink-demo-client:v0.2.0 --load .
 
 # 多架构构建并推送（linux/amd64 + linux/arm64）
 ./scripts/build-images.sh
@@ -75,14 +75,11 @@ kubectl -n relink-demo exec -it deployment/client -- bash
 # 在容器内：
 uv run client
 
-# 重启 Redis 后再次进入 client 容器执行 uv run client，观察 server 日志
+# 重启 Redis 后再次执行 client，无需重启 server
 kubectl -n relink-demo rollout restart deployment/redis
 kubectl -n relink-demo logs deployment/server -f
 
 kubectl -n relink-demo exec -it deployment/client -- uv run client
-
-# 重启 server 恢复
-kubectl -n relink-demo rollout restart deployment/server
 ```
 
 K8s 内 DNS：
